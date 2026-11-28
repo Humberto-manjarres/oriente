@@ -24,19 +24,19 @@ public class LibroController {
     public Mono<ResponseEntity<LibroDTO>> crear(@RequestBody LibroDTO libroDTO) {
         return libroUseCase.crearLibro(transformer.toEntity(libroDTO))
                 .map(transformer::toDTO)
-                .map(creado -> ResponseEntity.created(ubicacion(creado.getId())).body(creado));
+                .map(creado -> ResponseEntity.created(ubicacion(creado.getIdentificacion())).body(creado));
     }
 
-    @GetMapping(path = "/{idLibro}")
-    public Mono<LibroDTO> consultarPorIsbn(@PathVariable String idLibro) {
-        return libroUseCase.consultarLibro(idLibro)
+    @GetMapping(path = "/{identificacion}")
+    public Mono<LibroDTO> consultarPorIdentificacion(@PathVariable String identificacion) {
+        return libroUseCase.consultarLibro(identificacion)
                 .map(transformer::toDTO);
     }
 
-    private static URI ubicacion(String isbn) {
+    private static URI ubicacion(String identificacion) {
         return UriComponentsBuilder.fromPath(LIBRO_PATH)
-                .pathSegment("{idLibro}")
-                .buildAndExpand(isbn)
+                .pathSegment("{identificacion}")
+                .buildAndExpand(identificacion)
                 .encode()
                 .toUri();
     }

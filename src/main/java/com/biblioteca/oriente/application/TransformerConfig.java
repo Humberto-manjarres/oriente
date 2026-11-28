@@ -1,5 +1,6 @@
 package com.biblioteca.oriente.application;
 
+import com.biblioteca.oriente.infraestructure.driven_adapters.rabbitmq.libro.LibroMensajeTransformer;
 import com.biblioteca.oriente.infraestructure.driven_adapters.reactive_repository.escritor_mongo.EscritorTransformerRepository;
 import com.biblioteca.oriente.infraestructure.driven_adapters.reactive_repository.libro_mongo.LibroTransformerRepository;
 import com.biblioteca.oriente.infraestructure.entry_points.reactive_web.escritor.EscritorTransformer;
@@ -29,6 +30,11 @@ public class TransformerConfig {
     @Bean
     public LibroTransformerRepository libroTransformerRepository() {
         return Mappers.getMapper(LibroTransformerRepository.class);
+    }
+
+    @Bean
+    public LibroMensajeTransformer libroMensajeTransformer() {
+        return Mappers.getMapper(LibroMensajeTransformer.class);
     }
 
 }

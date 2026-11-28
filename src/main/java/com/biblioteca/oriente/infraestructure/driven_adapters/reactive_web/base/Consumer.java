@@ -14,13 +14,17 @@ public abstract class Consumer {
                 .build();
     }
 
+    /**
+     * GET a una plantilla de URI; las variables ({nombre}) se expanden y codifican.
+     */
     protected <R> Mono<R> getRequest(
             String uri,
-            Class<R> responseClass) {
+            Class<R> responseClass,
+            Object... uriVariables) {
 
         return webClient
                 .get()
-                .uri(uri)
+                .uri(uri, uriVariables)
                 .retrieve()
                 .bodyToMono(responseClass);
     }

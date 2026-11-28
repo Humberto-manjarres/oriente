@@ -13,6 +13,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class Libro {
     private String id;
+    private String identificacion; // Identificador único del libro
     private String titulo;
     private String descripcion;
+    private String caratula;       // Se obtiene del servicio externo al consultar; no se persiste
 }

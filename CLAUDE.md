@@ -10,6 +10,8 @@ Este archivo es la fuente de verdad del proyecto y prevalece sobre los agentes (
 - Spring Boot 4.2.0 / Spring Framework 7
 - Spring WebFlux + Project Reactor
 - Spring Data MongoDB Reactive (base de datos `oriente_db`)
+- RabbitMQ con `spring-boot-starter-rabbitmq` (`RabbitTemplate`). En Boot 4, `spring-boot-starter-amqp` es el cliente genérico AMQP 1.0 y no trae `RabbitTemplate`.
+- WebClient para el servicio externo de carátulas
 - Lombok
 - MapStruct 1.6.3
 - Gradle (wrapper incluido)
@@ -42,12 +44,21 @@ src/main/java/com/biblioteca/oriente
     │       ├── <Entidad>Controller.java            @RestController
     │       ├── <Entidad>DTO.java
     │       └── <Entidad>Transformer.java           MapStruct DTO ↔ dominio
-    └── driven_adapters/reactive_repository
-        └── <contexto>_mongo
-            ├── <Entidad>Entity.java                @Document
-            ├── <Entidad>Repository.java            ReactiveMongoRepository
-            ├── <Entidad>TransformerRepository.java MapStruct entity ↔ dominio
-            └── <Entidad>Adapter.java               @Repository, implementa el gateway
+    └── driven_adapters
+        ├── reactive_repository/<contexto>_mongo
+        │   ├── <Entidad>Entity.java                @Document
+        │   ├── <Entidad>Repository.java            ReactiveMongoRepository
+        │   ├── <Entidad>TransformerRepository.java MapStruct entity ↔ dominio
+        │   └── <Entidad>Adapter.java               @Repository, implementa el gateway
+        ├── reactive_web
+        │   ├── base/Consumer.java                  base WebClient (GET/POST con plantilla de URI)
+        │   └── <contexto>/<Entidad>ConsumerAdapter.java   implementa <Entidad>ConsumerGateway
+        └── rabbitmq
+            ├── RabbitMQConfig.java                 exchange, colas, bindings y conversor JSON
+            └── <contexto>
+                ├── <Entidad>CreadoMensaje.java     record: contrato del mensaje
+                ├── <Entidad>MensajeTransformer.java MapStruct dominio → mensaje
+                └── <Entidad>PublisherAdapter.java  implementa <Entidad>PublisherGateway
 
 src/main/resources/application.yml                  configuración (puerto 8080, Mongo)
 ```
@@ -59,14 +70,15 @@ Reglas de estructura:
 - Contextos en minúscula y singular: `escritor`, `libro`, `categoria`. Colecciones Mongo en plural: `escritores`, `libros`, `categorias`.
 - Lo específico de un contexto va en su subpaquete; lo transversal (errores HTTP, configuración, excepciones de dominio) en su paquete compartido.
 - No crear `application/config`, `port/in`, `port/out`, `domain/gateway` global ni otros paquetes sin aprobación.
-- Otra tecnología de salida (WebClient, Kafka) va como hermana de `reactive_repository` dentro de `driven_adapters` y requiere aprobación.
+- Cada tecnología de salida va en su propio paquete dentro de `driven_adapters`, como hermana de `reactive_repository`. Hoy existen `reactive_web` (WebClient) y `rabbitmq`. Una tecnología nueva (Kafka, etc.) requiere aprobación.
+- Clientes bloqueantes (`RabbitTemplate`) se envuelven en `Mono.fromRunnable(...).subscribeOn(Schedulers.boundedElastic())`.
 
 ## Contextos
 
 | Contexto | Estado |
 |---|---|
 | `escritor` | Implementado: crear (`POST /escritor` → 201 + `Location`; 409 si la identificación ya existe) y consultar por identificación (`GET /escritor/{identificacion}`). `identificacion` y `nombre` son obligatorios (400 si faltan; `nacionalidad` es opcional). `identificacion` es única (validación en el caso de uso + índice único en Mongo). Implementación de referencia. |
-| `libro` | Esqueleto: modelo `Libro` (`id`, `descripcion`) y `LibroEntity` (`codigoLibro`, `nombre`, `valorUnitario`, `escritorId`, `categoriaId`) no coinciden; `LibroAdapter` y `LibroRepository` vacíos. |
+| `libro` | Implementado igual que `escritor`: crear (`POST /libro` → 201 + `Location`; 409 si la identificación ya existe) y consultar (`GET /libro/{identificacion}`). `identificacion` y `titulo` obligatorios; `descripcion` opcional; `identificacion` única. Al consultar, el caso de uso agrega `caratula` desde el servicio externo de carátulas (`LibroConsumerGateway` → `driven_adapters/reactive_web/libro/LibroConsumerAdapter`, `GET {api.caratula.url}{caratula.uri}{identificacion}` → `{"caratula": "..."}`). La carátula no se persiste ni se acepta desde el cliente; si el servicio falla, responde sin carátula o supera `api.caratula.timeout` (3s), el libro se devuelve con `caratula: null` y se registra `log.warn`. Al crear, después de guardar, se publica el libro (`LibroPublisherGateway` → `driven_adapters/rabbitmq/libro/LibroPublisherAdapter`) en el exchange direct `biblioteca.libros` con routing key `libro.creado`. Ese exchange enruta a la cola durable `libro.caratula.generar`, que escucha el servicio que genera la carátula. El mensaje es JSON `{id, identificacion, titulo, descripcion}`. La publicación usa confirmación del broker (`publisher-confirm-type: correlated`, `publisher-returns: true`, `template.mandatory: true`). Se considera publicada solo con *ack* y sin devolución, esperando como máximo `rabbitmq.libro.timeout-confirmacion` (3s). Un nack, un mensaje no enrutable (`312 NO_ROUTE`), un timeout o el broker caído producen `PublicacionNoConfirmadaException` o el error de conexión, que el adapter registra con `log.error`. El caso de uso igual responde 201: el mensaje se pierde, pero queda registrado. No reintentar sin un outbox aprobado. No se publica nada si el libro no se crea (400/409/500). |
 | `categoria` | Esqueleto: `Categoria`, `CategoriaAdapter`, `CategoriaEntity`, `CategoriaRepository` vacíos. |
 
 No completar `libro` ni `categoria` sin un requerimiento funcional aprobado (campos, obligatoriedad, unicidad, rutas, códigos HTTP).
@@ -136,6 +148,7 @@ JAVA_HOME="/c/Program Files/Java/jdk-17" ./gradlew bootRun
 ```
 
 - Tras mover o renombrar clases: `clean compileJava` (descarta código MapStruct obsoleto).
+- RabbitMQ local: contenedor `rabbitmq:3-management` en Rancher Desktop (`5672`; consola web en http://localhost:15672, `guest`/`guest`). La aplicación arranca aunque RabbitMQ no esté disponible; el exchange, la cola y el binding se declaran en la primera conexión. Variables: `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_VHOST`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`.
 - `bootRun` y `OrienteApplicationTests` requieren Mongo en `localhost:27017`. Una petición exitosa escribe datos reales: avisar al usuario, informar los ids creados y detener la aplicación al terminar.
 
 ## Deuda conocida

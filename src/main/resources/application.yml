@@ -12,3 +12,27 @@ spring:
     mongodb:
       # Crea al arrancar los índices declarados con @Indexed (p. ej. identificacion única en escritores).
       auto-index-creation: true
+
+  # Conexión a RabbitMQ. Credenciales solo por variables de entorno; sin ellas Spring usa guest/guest (solo local).
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    # Si el broker no responde, falla rápido en lugar de bloquear el POST hasta 60 s (valor por defecto).
+    connection-timeout: 3s
+    # Confirmación del broker: ack/nack por mensaje y devolución de los mensajes que no llegan a ninguna cola.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+# Publicación de libros creados (la consume el servicio que genera la carátula).
+rabbitmq:
+  libro:
+    exchange: biblioteca.libros
+    cola-caratula: libro.caratula.generar
+    routing-key-creado: libro.creado
+    # Tiempo máximo esperando la confirmación del broker antes de dar la publicación por fallida.
+    timeout-confirmacion: 3s

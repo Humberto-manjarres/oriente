@@ -12,5 +12,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class LibroDTO {
     private String id;
+    private String identificacion;
+    private String titulo;
     private String descripcion;
+    private String caratula;
 }
