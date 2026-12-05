@@ -1,0 +1,16 @@
+# Solo se envía al build lo necesario para compilar: gradlew, gradle/, build.gradle, settings.gradle, lombok.config y src/.
+.git
+.gitignore
+.gitattributes
+.gradle
+.idea
+.vscode
+.claude
+build
+out
+bin
+docker
+*.md
+*.iml
+Dockerfile
+.dockerignore

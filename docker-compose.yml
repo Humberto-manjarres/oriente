@@ -1,0 +1,108 @@
+# Entorno local completo de oriente: aplicación + Mongo + RabbitMQ + Keycloak.
+#
+#   Levantar:   docker compose up -d --build
+#   Ver estado: docker compose ps
+#   Logs app:   docker compose logs -f oriente
+#   Detener:    docker compose down          (conserva los datos de Mongo y RabbitMQ)
+#   Borrar todo:docker compose down -v       (también elimina los volúmenes con los datos)
+#
+# Todos los servicios se comunican por nombre (mongo, rabbitmq, keycloak) dentro de la red del compose.
+# Los puertos publicados en tu máquina se pueden cambiar con variables de entorno o un archivo .env
+# (valores por defecto entre ${VAR:-defecto}). Las credenciales por defecto son solo para uso local.
+
+name: oriente
+
+services:
+
+  mongo:
+    image: mongo:8.0.5
+    ports:
+      # 27018 en tu máquina para no chocar con el Mongo instalado en Windows (27017).
+      - "${MONGO_HOST_PORT:-27018}:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:3.13.7-management
+    # Nombre de host fijo: RabbitMQ guarda sus datos por nombre de nodo; si cambia, no encuentra las colas persistidas.
+    hostname: rabbitmq
+    environment:
+      # El usuario guest solo puede conectarse desde localhost; la aplicación conecta desde otro contenedor.
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-oriente}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-oriente}
+    ports:
+      - "${RABBITMQ_HOST_PORT:-5672}:5672"
+      - "${RABBITMQ_CONSOLE_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # URL pública fija: los tokens siempre dicen iss=http://localhost:<puerto>/realms/biblioteca,
+      # aunque la aplicación hable con Keycloak como http://keycloak:8080 dentro de la red.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HOST_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_HOST_PORT:-8180}:8080"
+    volumes:
+      # Importa el realm biblioteca (roles, cliente oriente-postman, usuarios lector/admin) al arrancar.
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # La imagen no trae curl: se consulta /health/ready (puerto de gestión 9000) con bash.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  oriente:
+    build: .
+    image: oriente:0.0.1-SNAPSHOT
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/oriente_db
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-oriente}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-oriente}
+      # Emisor esperado en el token (el mismo que ve Postman)...
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/biblioteca
+      # ...y de dónde descarga la aplicación las claves públicas, por la red interna.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/biblioteca/protocol/openid-connect/certs
+    ports:
+      - "${ORIENTE_HOST_PORT:-8080}:8080"
+    healthcheck:
+      # Sin Actuator: se comprueba que el puerto HTTP acepte conexiones.
+      # Con bash: el sh de la imagen (dash) no soporta /dev/tcp.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
+  rabbitmq-data:

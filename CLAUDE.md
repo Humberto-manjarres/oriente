@@ -67,6 +67,9 @@ src/main/java/com/biblioteca/oriente
 
 src/main/resources/application.yml                  configuración (puerto 8080, Mongo)
 docker/keycloak/biblioteca-realm.json               realm local de Keycloak (roles, cliente y usuarios de prueba)
+Dockerfile                                          imagen de la aplicación (build multi-etapa, JRE 17, usuario sin privilegios)
+.dockerignore                                       solo envía al build gradlew, gradle/, *.gradle, lombok.config y src/
+docker-compose.yml                                  entorno local completo: oriente + Mongo + RabbitMQ + Keycloak
 ```
 
 Reglas de estructura:
@@ -170,6 +173,25 @@ JAVA_HOME="/c/Program Files/Java/jdk-17" ./gradlew bootRun
   Credenciales solo para uso local. Para obtener un token:
   `curl -X POST http://localhost:8180/realms/biblioteca/protocol/openid-connect/token -d grant_type=password -d client_id=oriente-postman -d username=admin -d password=admin123`.
   La aplicación arranca aunque Keycloak no esté disponible, pero rechaza con 401 los tokens que no puede validar.
+- Docker (imagen de la aplicación):
+  - Construir: `docker build -t oriente:0.0.1-SNAPSHOT .`. Compila con `bootJar` dentro de la imagen (no corre pruebas; esas se corren con `./gradlew test`) y separa el jar en capas. La imagen no contiene credenciales.
+  - Ejecutar contra los servicios locales (Mongo instalado en Windows, RabbitMQ y Keycloak en contenedores), que se alcanzan con `host.docker.internal`:
+    ```bash
+    docker run -d --name oriente -p 8080:8080 \
+      -e MONGODB_URI=mongodb://host.docker.internal:27017/oriente_db \
+      -e RABBITMQ_HOST=host.docker.internal \
+      -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI=http://host.docker.internal:8180/realms/biblioteca/protocol/openid-connect/certs \
+      oriente:0.0.1-SNAPSHOT
+    ```
+  - Keycloak firma los tokens con `iss=http://localhost:8180/realms/biblioteca` (la URL que usa Postman). Por eso no se cambia `KEYCLOAK_ISSUER_URI`: el emisor debe coincidir. Solo se indica, con `JWKSETURI`, de dónde descarga el contenedor las claves públicas.
+- Docker Compose (entorno completo, forma recomendada): `docker compose up -d --build` levanta `mongo` (8.0.5), `rabbitmq` (3.13.7), `keycloak` (26.0.7, importa `docker/keycloak`) y `oriente`, que arranca cuando los otros tres están sanos (healthchecks).
+  - Se comunican por nombre de servicio en la red del compose. Puertos en tu máquina, configurables por variable: app `ORIENTE_HOST_PORT` (8080), Mongo `MONGO_HOST_PORT` (27018, para no chocar con el Mongo de Windows), RabbitMQ `RABBITMQ_HOST_PORT` (5672) y `RABBITMQ_CONSOLE_PORT` (15672), Keycloak `KEYCLOAK_HOST_PORT` (8180).
+  - Choca con los contenedores sueltos `rabbitmq` y `keycloak` y con un `bootRun` en el 8080: detenerlos antes (`docker stop rabbitmq keycloak`) o cambiar los puertos.
+  - RabbitMQ usa el usuario `oriente`/`oriente` (`RABBITMQ_USERNAME`/`RABBITMQ_PASSWORD`): `guest` no puede conectarse desde otro contenedor.
+  - Keycloak tiene `KC_HOSTNAME=http://localhost:<puerto>`: los tokens llevan ese `iss` aunque la app descargue las claves por `http://keycloak:8080`.
+  - El Mongo del compose es una base nueva (volumen `oriente_mongo-data`), distinta del Mongo de Windows: hay que crear escritores de nuevo.
+  - `docker compose down` conserva los datos; `docker compose down -v` los borra.
+- `curl` de Git Bash daña los caracteres no ASCII (ñ, tildes) pasados con `-d '...'` y la API responde 400. Para esos casos, enviar el JSON desde un archivo (`--data-binary @libro.json`) o usar Postman.
 - `bootRun` y `OrienteApplicationTests` requieren Mongo en `localhost:27017`. Una petición exitosa escribe datos reales: avisar al usuario, informar los ids creados y detener la aplicación al terminar.
 
 ## Deuda conocida
@@ -178,7 +200,6 @@ No corregir sin aprobación; señalarla cuando la tarea toque esos archivos.
 
 - `build.gradle` define `lombokMapstructBindingVersion` pero no declara `lombok-mapstruct-binding`.
 - `application.properties` repite `spring.application.name` (la configuración real está en `application.yml`).
-
 ## Git
 
 - Ramas: `feature/<id>`, `bugfix/<id>`, `lab/<descripcion>`, en minúscula y con `_`.
