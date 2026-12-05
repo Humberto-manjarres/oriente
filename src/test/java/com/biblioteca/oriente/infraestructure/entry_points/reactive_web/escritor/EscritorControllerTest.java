@@ -47,7 +47,7 @@ class EscritorControllerTest {
     }
 
     @Test
-    void crearDebeRetornar201ConLocationYEscritorCreado() {
+    void crearDebeRetornar201ConEscritorCreado() {
         when(escritorUseCase.crearEscritor(any(Escritor.class)))
                 .thenReturn(Mono.just(new Escritor("abc123", "1001", "Gabriel García Márquez", "Colombiana")));
 
@@ -57,23 +57,9 @@ class EscritorControllerTest {
                 .bodyValue(solicitud())
                 .exchange()
                 .expectStatus().isCreated()
-                .expectHeader().location("/escritor/1001")
+                .expectHeader().doesNotExist("Location")
                 .expectBody(EscritorDTO.class)
                 .isEqualTo(new EscritorDTO("abc123", "1001", "Gabriel García Márquez", "Colombiana"));
-    }
-
-    @Test
-    void crearDebeCodificarLaIdentificacionEnLocation() {
-        when(escritorUseCase.crearEscritor(any(Escritor.class)))
-                .thenReturn(Mono.just(new Escritor("abc123", "CC 10/01", "Gabriel García Márquez", "Colombiana")));
-
-        webTestClient.post()
-                .uri("/escritor")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(solicitud())
-                .exchange()
-                .expectStatus().isCreated()
-                .expectHeader().location("/escritor/CC%2010%2F01");
     }
 
     @Test

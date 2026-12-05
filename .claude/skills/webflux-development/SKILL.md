@@ -367,10 +367,11 @@ Tres clases por contexto: `Controller`, `DTO` y `Transformer`. **Endpoints anota
 
 ### 7.1 Controller
 
-- `@RestController @RequiredArgsConstructor @RequestMapping(<Entidad>Controller.<CONTEXTO>_PATH)`, con el path como constante pública (`ESCRITOR_PATH = "/escritor"`, en singular).
+- `@RestController @RequiredArgsConstructor @RequestMapping("/<contexto>")`, con la ruta en singular (`"/escritor"`).
 - Campos: `transformer` y el `<Entidad>UseCase`.
+- Los métodos devuelven `Mono<DTO>` directamente: sin `ResponseEntity`, sin header `Location`.
 - Rutas REST, **sin verbos en la URL** (`/crear`, `/listar`…): un segmento fijo junto a `/{variable}` hace la ruta ambigua (`GET /escritor/crear` se interpretaba como el escritor "crear").
-  - Crear: `@PostMapping` sobre la raíz (`POST /escritor`) → **201 Created** + header `Location` (construido con `UriComponentsBuilder` y codificado) + body con el recurso.
+  - Crear: `@PostMapping` sobre la raíz (`POST /escritor`) con `@ResponseStatus(HttpStatus.CREATED)` → **201** + body con el recurso. Los errores siguen saliendo con su código desde el `GlobalExceptionHandler`.
   - Consultar: `@GetMapping("/{identificacion}")` → 200. La variable se llama como el dato que recibe (la clave de negocio, no el `id` de Mongo).
 - El flujo es: DTO → `transformer.toEntity` → caso de uso → `transformer::toDTO`.
 - Sin lógica de negocio, sin acceso a repositorios ni a `driven_adapters`, sin `System.out`.
@@ -378,33 +379,23 @@ Tres clases por contexto: `Controller`, `DTO` y `Transformer`. **Endpoints anota
 ```java
 @RestController
 @RequiredArgsConstructor
-@RequestMapping(EscritorController.ESCRITOR_PATH)
+@RequestMapping("/escritor")
 public class EscritorController {
-
-    public static final String ESCRITOR_PATH = "/escritor";
 
     private final EscritorTransformer transformer;
     private final EscritorUseCase escritorUseCase;
 
     @PostMapping
-    public Mono<ResponseEntity<EscritorDTO>> crear(@RequestBody EscritorDTO escritorDTO) {
+    @ResponseStatus(HttpStatus.CREATED)
+    public Mono<EscritorDTO> crear(@RequestBody EscritorDTO escritorDTO) {
         return escritorUseCase.crearEscritor(transformer.toEntity(escritorDTO))
-                .map(transformer::toDTO)
-                .map(creado -> ResponseEntity.created(ubicacion(creado.getIdentificacion())).body(creado));
+                .map(transformer::toDTO);
     }
 
     @GetMapping(path = "/{identificacion}")
     public Mono<EscritorDTO> consultarPorIdentificacion(@PathVariable String identificacion) {
         return escritorUseCase.obtenerEscritorPorId(identificacion)
                 .map(transformer::toDTO);
-    }
-
-    private static URI ubicacion(String identificacion) {
-        return UriComponentsBuilder.fromPath(ESCRITOR_PATH)
-                .pathSegment("{identificacion}")
-                .buildAndExpand(identificacion)
-                .encode()
-                .toUri();
     }
 }
 ```
@@ -556,7 +547,7 @@ JAVA_HOME="/c/Program Files/Java/jdk-17" ./gradlew bootRun                      
 curl -i --location 'http://localhost:8080/escritor' \
 --header 'Content-Type: application/json' \
 --data '{"identificacion": "1001", "nombre": "Gabriel García Márquez", "nacionalidad": "Colombiana"}'
-# 201 + Location: /escritor/1001; repetirlo da 409
+# 201 + escritor creado; repetirlo da 409
 
 curl --location 'http://localhost:8080/escritor/1001'
 ```

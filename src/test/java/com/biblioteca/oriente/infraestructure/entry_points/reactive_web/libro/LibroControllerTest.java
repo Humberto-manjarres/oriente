@@ -43,7 +43,7 @@ class LibroControllerTest {
     }
 
     @Test
-    void crearDebeRetornar201ConLocationYLibroCreado() {
+    void crearDebeRetornar201ConLibroCreado() {
         when(libroUseCase.crearLibro(any(Libro.class)))
                 .thenReturn(Mono.just(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", null)));
 
@@ -53,7 +53,7 @@ class LibroControllerTest {
                 .bodyValue(solicitud())
                 .exchange()
                 .expectStatus().isCreated()
-                .expectHeader().location("/libro/L-001")
+                .expectHeader().doesNotExist("Location")
                 .expectBody(LibroDTO.class)
                 .isEqualTo(new LibroDTO("lib123", "L-001", "Cien años de soledad", "Novela", null));
     }
