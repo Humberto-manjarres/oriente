@@ -19,8 +19,9 @@ public class UsecaseConfig {
 
     @Bean
     public LibroUseCase libroUseCase(LibroGateway libroGateway,
+                                     EscritorGateway escritorGateway,
                                      LibroConsumerGateway libroConsumerGateway,
                                      LibroPublisherGateway libroPublisherGateway) {
-        return new LibroUseCase(libroGateway, libroConsumerGateway, libroPublisherGateway);
+        return new LibroUseCase(libroGateway, escritorGateway, libroConsumerGateway, libroPublisherGateway);
     }
 }

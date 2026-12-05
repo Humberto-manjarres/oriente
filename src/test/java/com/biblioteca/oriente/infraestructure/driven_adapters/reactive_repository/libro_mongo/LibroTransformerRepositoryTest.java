@@ -12,7 +12,7 @@ class LibroTransformerRepositoryTest {
 
     @Test
     void toEntityDebeCopiarTodosLosCampos() {
-        Libro libro = new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "portada.pdf");
+        Libro libro = new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", "portada.pdf");
 
         LibroEntity entity = mapper.toEntity(libro);
 
@@ -20,15 +20,16 @@ class LibroTransformerRepositoryTest {
         assertThat(entity.getIdentificacion()).isEqualTo("L-001");
         assertThat(entity.getTitulo()).isEqualTo("Cien años de soledad");
         assertThat(entity.getDescripcion()).isEqualTo("Novela");
+        assertThat(entity.getIdentificacionEscritor()).isEqualTo("1001");
     }
 
     @Test
     void toDomainDebeCopiarTodosLosCampos() {
-        LibroEntity entity = new LibroEntity("lib123", "L-001", "Cien años de soledad", "Novela");
+        LibroEntity entity = new LibroEntity("lib123", "L-001", "Cien años de soledad", "Novela", "1001");
 
         Libro libro = mapper.toDomain(entity);
 
-        assertThat(libro).isEqualTo(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", null));
+        assertThat(libro).isEqualTo(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", null));
     }
 
     @Test

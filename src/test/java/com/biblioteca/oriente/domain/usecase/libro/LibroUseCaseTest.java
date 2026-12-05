@@ -1,8 +1,11 @@
 package com.biblioteca.oriente.domain.usecase.libro;
 
+import com.biblioteca.oriente.domain.model.escritor.Escritor;
+import com.biblioteca.oriente.domain.model.escritor.gateway.EscritorGateway;
 import com.biblioteca.oriente.domain.model.exception.CampoObligatorioException;
 import com.biblioteca.oriente.domain.model.exception.RecursoDuplicadoException;
 import com.biblioteca.oriente.domain.model.exception.RecursoNoEncontradoException;
+import com.biblioteca.oriente.domain.model.exception.RecursoRelacionadoNoEncontradoException;
 import com.biblioteca.oriente.domain.model.libro.Caratula;
 import com.biblioteca.oriente.domain.model.libro.Libro;
 import com.biblioteca.oriente.domain.model.libro.gateway.LibroConsumerGateway;
@@ -33,6 +36,9 @@ class LibroUseCaseTest {
     private LibroGateway libroGateway;
 
     @Mock
+    private EscritorGateway escritorGateway;
+
+    @Mock
     private LibroConsumerGateway libroConsumerGateway;
 
     @Mock
@@ -46,6 +52,7 @@ class LibroUseCaseTest {
                 .identificacion("L-001")
                 .titulo("Cien años de soledad")
                 .descripcion("Novela")
+                .identificacionEscritor("1001")
                 .build();
     }
 
@@ -55,10 +62,18 @@ class LibroUseCaseTest {
         return guardado;
     }
 
+    private void escritorExiste() {
+        when(escritorGateway.consultarEscritor("1001"))
+                .thenReturn(Mono.just(new Escritor("esc1", "1001", "Gabriel García Márquez", "Colombiana")));
+    }
+
+    // ---------- crear ----------
+
     @Test
-    void crearLibroDebeGuardarCuandoLaIdentificacionNoExiste() {
+    void crearLibroDebeGuardarYPublicarCuandoElEscritorExisteYLaIdentificacionNo() {
         Libro nuevo = libroNuevo();
         Libro guardado = libroGuardado();
+        escritorExiste();
         when(libroGateway.consultarLibro("L-001")).thenReturn(Mono.empty());
         when(libroGateway.crearLibro(nuevo)).thenReturn(Mono.just(guardado));
         when(libroPublisherGateway.publicarLibroCreado(guardado)).thenReturn(Mono.empty());
@@ -76,6 +91,7 @@ class LibroUseCaseTest {
     void crearLibroDebeRetornarLibroCreadoAunqueFalleLaPublicacion() {
         Libro nuevo = libroNuevo();
         Libro guardado = libroGuardado();
+        escritorExiste();
         when(libroGateway.consultarLibro("L-001")).thenReturn(Mono.empty());
         when(libroGateway.crearLibro(nuevo)).thenReturn(Mono.just(guardado));
         when(libroPublisherGateway.publicarLibroCreado(guardado))
@@ -88,8 +104,10 @@ class LibroUseCaseTest {
 
     @Test
     void crearLibroDebePermitirDescripcionVacia() {
-        Libro sinDescripcion = Libro.builder().identificacion("L-001").titulo("Cien años de soledad").build();
-        Libro guardado = new Libro("lib123", "L-001", "Cien años de soledad", null, null);
+        Libro sinDescripcion = Libro.builder()
+                .identificacion("L-001").titulo("Cien años de soledad").identificacionEscritor("1001").build();
+        Libro guardado = new Libro("lib123", "L-001", "Cien años de soledad", null, "1001", null);
+        escritorExiste();
         when(libroGateway.consultarLibro("L-001")).thenReturn(Mono.empty());
         when(libroGateway.crearLibro(sinDescripcion)).thenReturn(Mono.just(guardado));
         when(libroPublisherGateway.publicarLibroCreado(guardado)).thenReturn(Mono.empty());
@@ -103,32 +121,66 @@ class LibroUseCaseTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "\t"})
     void crearLibroDebeFallarCuandoFaltaIdentificacion(String identificacion) {
-        Libro libro = Libro.builder().identificacion(identificacion).titulo("Cien años de soledad").build();
+        Libro libro = libroNuevo();
+        libro.setIdentificacion(identificacion);
 
-        StepVerifier.create(libroUseCase.crearLibro(libro))
-                .expectErrorSatisfies(error -> {
-                    assertThat(error)
-                            .isInstanceOf(CampoObligatorioException.class)
-                            .hasMessage("Libro: los siguientes campos son obligatorios: identificacion");
-                    assertThat(((CampoObligatorioException) error).getCampos()).containsExactly("identificacion");
-                })
-                .verify();
-
-        verifyNoInteractions(libroGateway, libroPublisherGateway);
+        verificarCamposFaltantes(libro, "identificacion");
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "\t"})
     void crearLibroDebeFallarCuandoFaltaTitulo(String titulo) {
-        Libro libro = Libro.builder().identificacion("L-001").titulo(titulo).build();
+        Libro libro = libroNuevo();
+        libro.setTitulo(titulo);
 
+        verificarCamposFaltantes(libro, "titulo");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void crearLibroDebeFallarCuandoFaltaIdentificacionEscritor(String identificacionEscritor) {
+        Libro libro = libroNuevo();
+        libro.setIdentificacionEscritor(identificacionEscritor);
+
+        verificarCamposFaltantes(libro, "identificacionEscritor");
+    }
+
+    @Test
+    void crearLibroDebeReportarTodosLosCamposFaltantes() {
+        Libro libro = Libro.builder().descripcion("Novela").build();
+
+        verificarCamposFaltantes(libro, "identificacion", "titulo", "identificacionEscritor");
+    }
+
+    private void verificarCamposFaltantes(Libro libro, String... campos) {
         StepVerifier.create(libroUseCase.crearLibro(libro))
                 .expectErrorSatisfies(error -> {
                     assertThat(error)
                             .isInstanceOf(CampoObligatorioException.class)
-                            .hasMessage("Libro: los siguientes campos son obligatorios: titulo");
-                    assertThat(((CampoObligatorioException) error).getCampos()).containsExactly("titulo");
+                            .hasMessage("Libro: los siguientes campos son obligatorios: " + String.join(", ", campos));
+                    CampoObligatorioException faltantes = (CampoObligatorioException) error;
+                    assertThat(faltantes.getRecurso()).isEqualTo("Libro");
+                    assertThat(faltantes.getCampos()).containsExactly(campos);
+                })
+                .verify();
+
+        verifyNoInteractions(libroGateway, escritorGateway, libroPublisherGateway);
+    }
+
+    @Test
+    void crearLibroDebeFallarConRecursoRelacionadoCuandoElEscritorNoExiste() {
+        when(escritorGateway.consultarEscritor("1001")).thenReturn(Mono.empty());
+
+        StepVerifier.create(libroUseCase.crearLibro(libroNuevo()))
+                .expectErrorSatisfies(error -> {
+                    assertThat(error)
+                            .isInstanceOf(RecursoRelacionadoNoEncontradoException.class)
+                            .hasMessage("Escritor no existe con identificador: 1001");
+                    RecursoRelacionadoNoEncontradoException relacionado = (RecursoRelacionadoNoEncontradoException) error;
+                    assertThat(relacionado.getRecurso()).isEqualTo("Escritor");
+                    assertThat(relacionado.getIdentificador()).isEqualTo("1001");
                 })
                 .verify();
 
@@ -136,18 +188,11 @@ class LibroUseCaseTest {
     }
 
     @Test
-    void crearLibroDebeReportarTodosLosCamposFaltantes() {
-        Libro libro = Libro.builder().descripcion("Novela").build();
+    void crearLibroDebePropagarErrorAlConsultarElEscritor() {
+        when(escritorGateway.consultarEscritor("1001")).thenReturn(Mono.error(new IllegalStateException("fallo mongo")));
 
-        StepVerifier.create(libroUseCase.crearLibro(libro))
-                .expectErrorSatisfies(error -> {
-                    assertThat(error)
-                            .isInstanceOf(CampoObligatorioException.class)
-                            .hasMessage("Libro: los siguientes campos son obligatorios: identificacion, titulo");
-                    CampoObligatorioException faltantes = (CampoObligatorioException) error;
-                    assertThat(faltantes.getRecurso()).isEqualTo("Libro");
-                    assertThat(faltantes.getCampos()).containsExactly("identificacion", "titulo");
-                })
+        StepVerifier.create(libroUseCase.crearLibro(libroNuevo()))
+                .expectErrorMessage("fallo mongo")
                 .verify();
 
         verifyNoInteractions(libroGateway, libroPublisherGateway);
@@ -155,6 +200,7 @@ class LibroUseCaseTest {
 
     @Test
     void crearLibroDebeFallarConDuplicadoCuandoLaIdentificacionYaExiste() {
+        escritorExiste();
         when(libroGateway.consultarLibro("L-001")).thenReturn(Mono.just(libroGuardado()));
 
         StepVerifier.create(libroUseCase.crearLibro(libroNuevo()))
@@ -175,16 +221,20 @@ class LibroUseCaseTest {
     @Test
     void crearLibroDebePropagarErrorAlGuardar() {
         Libro nuevo = libroNuevo();
+        escritorExiste();
         when(libroGateway.consultarLibro("L-001")).thenReturn(Mono.empty());
         when(libroGateway.crearLibro(nuevo)).thenReturn(Mono.error(new IllegalStateException("fallo mongo")));
 
         StepVerifier.create(libroUseCase.crearLibro(nuevo))
                 .expectErrorMessage("fallo mongo")
                 .verify();
+
+        verifyNoInteractions(libroPublisherGateway);
     }
 
     @Test
     void crearLibroDebePropagarErrorAlConsultarSinGuardar() {
+        escritorExiste();
         when(libroGateway.consultarLibro("L-001")).thenReturn(Mono.error(new IllegalStateException("fallo mongo")));
 
         StepVerifier.create(libroUseCase.crearLibro(libroNuevo()))
@@ -195,14 +245,18 @@ class LibroUseCaseTest {
         verifyNoInteractions(libroPublisherGateway);
     }
 
+    // ---------- consultar ----------
+
     @Test
-    void consultarLibroDebeRetornarLibroConCaratula() {
+    void consultarLibroDebeRetornarLibroConEscritorYCaratula() {
         when(libroGateway.consultarLibro("L-001")).thenReturn(Mono.just(libroGuardado()));
         when(libroConsumerGateway.consultarCaratulaLibro("L-001")).thenReturn(Mono.just(new Caratula("portada.pdf")));
 
         StepVerifier.create(libroUseCase.consultarLibro("L-001"))
-                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "portada.pdf"))
+                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", "portada.pdf"))
                 .verifyComplete();
+
+        verifyNoInteractions(escritorGateway);
     }
 
     @Test
@@ -211,7 +265,7 @@ class LibroUseCaseTest {
         when(libroConsumerGateway.consultarCaratulaLibro("L-001")).thenReturn(Mono.empty());
 
         StepVerifier.create(libroUseCase.consultarLibro("L-001"))
-                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", null))
+                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", null))
                 .verifyComplete();
     }
 

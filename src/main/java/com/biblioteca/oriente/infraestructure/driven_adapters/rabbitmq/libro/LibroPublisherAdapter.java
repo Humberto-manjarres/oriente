@@ -3,15 +3,18 @@ package com.biblioteca.oriente.infraestructure.driven_adapters.rabbitmq.libro;
 import com.biblioteca.oriente.domain.model.libro.Libro;
 import com.biblioteca.oriente.domain.model.libro.gateway.LibroPublisherGateway;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Publica con confirmación del broker (publisher confirms + returns, ver spring.rabbitmq.* en application.yml):
@@ -61,8 +64,35 @@ public class LibroPublisherAdapter implements LibroPublisherGateway {
                 })
                 .doOnSuccess(ignorado -> log.info("Libro {} publicado y confirmado en exchange={} routingKey={}",
                         libro.getIdentificacion(), exchange, routingKey))
-                .doOnError(error -> log.error("No se pudo publicar el libro {} en exchange={} routingKey={}",
-                        libro.getIdentificacion(), exchange, routingKey, error));
+                .doOnError(error -> registrarError(libro, error));
+    }
+
+    /**
+     * Fallos conocidos (broker no disponible, rechazo o devolución, sin confirmación a tiempo) se registran
+     * en una sola línea con el motivo; el stack trace solo se imprime para errores inesperados.
+     */
+    private void registrarError(Libro libro, Throwable error) {
+        String motivo = motivoConocido(error);
+        if (motivo != null) {
+            log.error("No se pudo publicar el libro {} en exchange={} routingKey={}: {}",
+                    libro.getIdentificacion(), exchange, routingKey, motivo);
+        } else {
+            log.error("No se pudo publicar el libro {} en exchange={} routingKey={}",
+                    libro.getIdentificacion(), exchange, routingKey, error);
+        }
+    }
+
+    private String motivoConocido(Throwable error) {
+        if (error instanceof AmqpConnectException) {
+            return "RabbitMQ no disponible (" + NestedExceptionUtils.getMostSpecificCause(error).getMessage() + ")";
+        }
+        if (error instanceof PublicacionNoConfirmadaException) {
+            return error.getMessage();
+        }
+        if (error instanceof TimeoutException) {
+            return "RabbitMQ no confirmó el mensaje en " + timeoutConfirmacion.toMillis() + " ms";
+        }
+        return null;
     }
 
     private static Mono<Void> validarConfirmacion(CorrelationData.Confirm confirmacion, ReturnedMessage devuelto) {

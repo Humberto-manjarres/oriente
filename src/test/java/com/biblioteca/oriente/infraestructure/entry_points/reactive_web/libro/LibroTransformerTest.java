@@ -12,20 +12,20 @@ class LibroTransformerTest {
 
     @Test
     void toEntityDebeConvertirDtoADominioIgnorandoLaCaratula() {
-        LibroDTO dto = new LibroDTO("lib123", "L-001", "Cien años de soledad", "Novela", "inyectada.pdf");
+        LibroDTO dto = new LibroDTO("lib123", "L-001", "Cien años de soledad", "Novela", "1001", "inyectada.pdf");
 
         Libro libro = transformer.toEntity(dto);
 
-        assertThat(libro).isEqualTo(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", null));
+        assertThat(libro).isEqualTo(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", null));
     }
 
     @Test
     void toDtoDebeConvertirDominioADto() {
-        Libro libro = new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "portada.pdf");
+        Libro libro = new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", "portada.pdf");
 
         LibroDTO dto = transformer.toDTO(libro);
 
-        assertThat(dto).isEqualTo(new LibroDTO("lib123", "L-001", "Cien años de soledad", "Novela", "portada.pdf"));
+        assertThat(dto).isEqualTo(new LibroDTO("lib123", "L-001", "Cien años de soledad", "Novela", "1001", "portada.pdf"));
     }
 
     @Test

@@ -34,12 +34,12 @@ class LibroAdapterTest {
 
     @Test
     void crearLibroDebeInsertarEntityYRetornarDominio() {
-        Libro nuevo = new Libro(null, "L-001", "Cien años de soledad", "Novela", null);
-        LibroEntity guardada = new LibroEntity("lib123", "L-001", "Cien años de soledad", "Novela");
+        Libro nuevo = new Libro(null, "L-001", "Cien años de soledad", "Novela", "1001", null);
+        LibroEntity guardada = new LibroEntity("lib123", "L-001", "Cien años de soledad", "Novela", "1001");
         when(repository.insert(any(LibroEntity.class))).thenReturn(Mono.just(guardada));
 
         StepVerifier.create(adapter.crearLibro(nuevo))
-                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", null))
+                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", null))
                 .verifyComplete();
 
         ArgumentCaptor<LibroEntity> captor = ArgumentCaptor.forClass(LibroEntity.class);
@@ -49,11 +49,12 @@ class LibroAdapterTest {
         assertThat(captor.getValue().getIdentificacion()).isEqualTo("L-001");
         assertThat(captor.getValue().getTitulo()).isEqualTo("Cien años de soledad");
         assertThat(captor.getValue().getDescripcion()).isEqualTo("Novela");
+        assertThat(captor.getValue().getIdentificacionEscritor()).isEqualTo("1001");
     }
 
     @Test
     void crearLibroDebeTraducirLlaveDuplicadaAExcepcionDeDominio() {
-        Libro nuevo = new Libro(null, "L-001", "Cien años de soledad", "Novela", null);
+        Libro nuevo = new Libro(null, "L-001", "Cien años de soledad", "Novela", "1001", null);
         when(repository.insert(any(LibroEntity.class)))
                 .thenReturn(Mono.error(new DuplicateKeyException("E11000 duplicate key error")));
 
@@ -66,7 +67,7 @@ class LibroAdapterTest {
 
     @Test
     void crearLibroDebePropagarOtrosErroresDelRepositorio() {
-        Libro nuevo = new Libro(null, "L-001", "Cien años de soledad", "Novela", null);
+        Libro nuevo = new Libro(null, "L-001", "Cien años de soledad", "Novela", "1001", null);
         when(repository.insert(any(LibroEntity.class))).thenReturn(Mono.error(new IllegalStateException("fallo mongo")));
 
         StepVerifier.create(adapter.crearLibro(nuevo))
@@ -78,11 +79,11 @@ class LibroAdapterTest {
 
     @Test
     void consultarLibroDebeRetornarDominioCuandoExiste() {
-        LibroEntity entity = new LibroEntity("lib123", "L-001", "Cien años de soledad", "Novela");
+        LibroEntity entity = new LibroEntity("lib123", "L-001", "Cien años de soledad", "Novela", "1001");
         when(repository.findByIdentificacion("L-001")).thenReturn(Mono.just(entity));
 
         StepVerifier.create(adapter.consultarLibro("L-001"))
-                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", null))
+                .expectNext(new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", null))
                 .verifyComplete();
     }
 

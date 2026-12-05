@@ -3,6 +3,7 @@ package com.biblioteca.oriente.infraestructure.entry_points.reactive_web.excepti
 import com.biblioteca.oriente.domain.model.exception.CampoObligatorioException;
 import com.biblioteca.oriente.domain.model.exception.RecursoDuplicadoException;
 import com.biblioteca.oriente.domain.model.exception.RecursoNoEncontradoException;
+import com.biblioteca.oriente.domain.model.exception.RecursoRelacionadoNoEncontradoException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -75,6 +76,18 @@ public class GlobalExceptionHandler {
 
         log.warn("Campos obligatorios faltantes: {}", ex.getMessage());
         return responder(HttpStatus.BAD_REQUEST, ex.getMessage(), exchange);
+    }
+
+    /**
+     * La petición es válida en forma pero hace referencia a un recurso inexistente (p. ej. el escritor de un libro).
+     */
+    @ExceptionHandler(RecursoRelacionadoNoEncontradoException.class)
+    public Mono<ResponseEntity<ErrorResponse>> handleRecursoRelacionadoNoEncontrado(
+            RecursoRelacionadoNoEncontradoException ex,
+            ServerWebExchange exchange) {
+
+        log.warn("Recurso relacionado no encontrado: {}", ex.getMessage());
+        return responder(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), exchange);
     }
 
     @ExceptionHandler(RecursoDuplicadoException.class)

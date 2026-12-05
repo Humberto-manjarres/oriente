@@ -7,6 +7,7 @@ public record LibroCreadoMensaje(
         String id,
         String identificacion,
         String titulo,
-        String descripcion
+        String descripcion,
+        String identificacionEscritor
 ) {
 }

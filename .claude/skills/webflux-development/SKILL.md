@@ -458,6 +458,7 @@ Mapeo vigente (Spring elige el manejador más específico):
 | `ServerWebInputException` (body ausente, JSON inválido, parámetro con tipo incorrecto) | 400 | `MENSAJE_SOLICITUD_INVALIDA` (genérico, sin detalle técnico) |
 | Otras `ResponseStatusException` (405, 415, 406…) | se conserva su código | texto estándar del código (`"Method Not Allowed"`…) |
 | `RecursoDuplicadoException` | 409 | el de la excepción |
+| `RecursoRelacionadoNoEncontradoException` (la petición referencia otro recurso que no existe, p. ej. el escritor de un libro) | 422 | el de la excepción (`"Escritor no existe con identificador: 9999"`) |
 | `Exception` (cualquier otra) | 500 | `MENSAJE_ERROR_INTERNO` (`"Ocurrió un error interno en el servidor"`) |
 
 - Cualquier código HTTP nuevo se acuerda con el usuario. Nunca exponer stack traces ni mensajes técnicos.

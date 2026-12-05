@@ -16,4 +16,5 @@ public class LibroEntity {
     private String identificacion;
     private String titulo;
     private String descripcion;
+    private String identificacionEscritor;
 }

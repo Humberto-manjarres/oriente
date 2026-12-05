@@ -47,8 +47,12 @@ class LibroConsumerAdapterTest {
             }
         });
         server.start();
-        String baseUrl = "http://localhost:" + server.getAddress().getPort();
-        adapter = new LibroConsumerAdapter(baseUrl, RUTA, Duration.ofSeconds(2));
+        // Timeout amplio: la primera conexión de Netty en la JVM puede tardar varios segundos en arrancar.
+        adapter = new LibroConsumerAdapter(baseUrl(), RUTA, Duration.ofSeconds(10));
+    }
+
+    private String baseUrl() {
+        return "http://localhost:" + server.getAddress().getPort();
     }
 
     @AfterEach
@@ -110,9 +114,10 @@ class LibroConsumerAdapterTest {
 
     @Test
     void debeCompletarVacioCuandoElServicioNoRespondeATiempo() {
-        demoraMs = 3000;
+        demoraMs = 2000;
+        LibroConsumerAdapter adapterConTimeoutCorto = new LibroConsumerAdapter(baseUrl(), RUTA, Duration.ofMillis(500));
 
-        StepVerifier.create(adapter.consultarCaratulaLibro("123"))
+        StepVerifier.create(adapterConTimeoutCorto.consultarCaratulaLibro("123"))
                 .verifyComplete();
     }
 

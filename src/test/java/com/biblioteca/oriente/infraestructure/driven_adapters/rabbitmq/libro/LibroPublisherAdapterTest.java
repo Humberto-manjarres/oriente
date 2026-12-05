@@ -14,6 +14,8 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import reactor.test.StepVerifier;
 
 import java.net.ConnectException;
@@ -30,7 +32,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class LibroPublisherAdapterTest {
 
     private static final String EXCHANGE = "biblioteca.libros";
@@ -48,7 +50,7 @@ class LibroPublisherAdapterTest {
     }
 
     private static Libro libro() {
-        return new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "portada.pdf");
+        return new Libro("lib123", "L-001", "Cien años de soledad", "Novela", "1001", "portada.pdf");
     }
 
     /** Simula la respuesta del broker sobre el CorrelationData que recibe el template. */
@@ -68,7 +70,7 @@ class LibroPublisherAdapterTest {
 
         ArgumentCaptor<CorrelationData> correlacion = ArgumentCaptor.forClass(CorrelationData.class);
         verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(ROUTING_KEY),
-                eq((Object) new LibroCreadoMensaje("lib123", "L-001", "Cien años de soledad", "Novela")),
+                eq((Object) new LibroCreadoMensaje("lib123", "L-001", "Cien años de soledad", "Novela", "1001")),
                 correlacion.capture());
         assertThat(correlacion.getValue().getId()).isEqualTo("L-001");
     }
@@ -126,5 +128,67 @@ class LibroPublisherAdapterTest {
         adapter.publicarLibroCreado(libro());
 
         verifyNoInteractions(rabbitTemplate);
+    }
+
+    // ---------- log ----------
+
+    private static final String PREFIJO_LOG =
+            "No se pudo publicar el libro L-001 en exchange=biblioteca.libros routingKey=libro.creado: ";
+
+    @Test
+    void brokerNoDisponibleDebeRegistrarseEnUnaSolaLinea(CapturedOutput salida) {
+        doThrow(new AmqpConnectException(new ConnectException("Connection refused: getsockopt")))
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(CorrelationData.class));
+
+        StepVerifier.create(adapter.publicarLibroCreado(libro()))
+                .expectError(AmqpConnectException.class)
+                .verify();
+
+        assertThat(salida.getOut())
+                .contains(PREFIJO_LOG + "RabbitMQ no disponible (Connection refused: getsockopt)")
+                .doesNotContain("\tat ");
+    }
+
+    @Test
+    void rechazoDelBrokerDebeRegistrarseEnUnaSolaLinea(CapturedOutput salida) {
+        brokerResponde(correlacion -> correlacion.getFuture().complete(new CorrelationData.Confirm(false, "disco lleno")));
+
+        StepVerifier.create(adapter.publicarLibroCreado(libro()))
+                .expectError(PublicacionNoConfirmadaException.class)
+                .verify();
+
+        assertThat(salida.getOut())
+                .contains(PREFIJO_LOG + "RabbitMQ rechazó el mensaje (nack): disco lleno")
+                .doesNotContain("\tat ");
+    }
+
+    @Test
+    void faltaDeConfirmacionDebeRegistrarseEnUnaSolaLinea(CapturedOutput salida) {
+        brokerResponde(correlacion -> {
+            // El broker nunca responde.
+        });
+
+        StepVerifier.create(adapter.publicarLibroCreado(libro()))
+                .expectError(TimeoutException.class)
+                .verify(Duration.ofSeconds(5));
+
+        assertThat(salida.getOut())
+                .contains(PREFIJO_LOG + "RabbitMQ no confirmó el mensaje en 300 ms")
+                .doesNotContain("\tat ");
+    }
+
+    @Test
+    void errorInesperadoDebeRegistrarseConStackTrace(CapturedOutput salida) {
+        doThrow(new IllegalStateException("error inesperado"))
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(CorrelationData.class));
+
+        StepVerifier.create(adapter.publicarLibroCreado(libro()))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        assertThat(salida.getOut())
+                .contains("No se pudo publicar el libro L-001 en exchange=biblioteca.libros routingKey=libro.creado")
+                .contains("java.lang.IllegalStateException: error inesperado")
+                .contains("\tat ");
     }
 }

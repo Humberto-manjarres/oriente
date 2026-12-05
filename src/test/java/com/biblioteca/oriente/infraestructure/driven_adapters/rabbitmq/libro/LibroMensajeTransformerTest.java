@@ -12,10 +12,10 @@ class LibroMensajeTransformerTest {
 
     @Test
     void toMensajeDebeCopiarLosDatosDelLibro() {
-        Libro libro = new Libro("lib123", "L-001", "Cien años de soledad", null, "portada.pdf");
+        Libro libro = new Libro("lib123", "L-001", "Cien años de soledad", null, "1001", "portada.pdf");
 
         assertThat(transformer.toMensaje(libro))
-                .isEqualTo(new LibroCreadoMensaje("lib123", "L-001", "Cien años de soledad", null));
+                .isEqualTo(new LibroCreadoMensaje("lib123", "L-001", "Cien años de soledad", null, "1001"));
     }
 
     @Test

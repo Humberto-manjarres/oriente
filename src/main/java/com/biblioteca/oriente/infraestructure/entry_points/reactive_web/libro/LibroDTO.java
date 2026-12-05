@@ -15,5 +15,6 @@ public class LibroDTO {
     private String identificacion;
     private String titulo;
     private String descripcion;
+    private String identificacionEscritor;
     private String caratula;
 }

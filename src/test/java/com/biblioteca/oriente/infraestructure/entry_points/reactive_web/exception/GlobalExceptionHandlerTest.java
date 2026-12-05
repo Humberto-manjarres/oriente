@@ -1,5 +1,6 @@
 package com.biblioteca.oriente.infraestructure.entry_points.reactive_web.exception;
 
+import com.biblioteca.oriente.domain.model.exception.RecursoRelacionadoNoEncontradoException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -51,6 +52,20 @@ class GlobalExceptionHandlerTest {
                     assertThat(response.getStatusCode().value()).isEqualTo(500);
                     assertThat(response.getBody()).isNotNull();
                     assertThat(response.getBody().message()).isEqualTo(GlobalExceptionHandler.MENSAJE_ERROR_INTERNO);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void handleRecursoRelacionadoNoEncontradoDebeResponder422() {
+        StepVerifier.create(handler.handleRecursoRelacionadoNoEncontrado(
+                        new RecursoRelacionadoNoEncontradoException("Escritor", "9999"), exchange))
+                .assertNext(response -> {
+                    assertThat(response.getStatusCode().value()).isEqualTo(422);
+                    assertThat(response.getBody()).isNotNull();
+                    assertThat(response.getBody().status()).isEqualTo(422);
+                    assertThat(response.getBody().error()).isEqualTo("Unprocessable Content");
+                    assertThat(response.getBody().message()).isEqualTo("Escritor no existe con identificador: 9999");
                 })
                 .verifyComplete();
     }
