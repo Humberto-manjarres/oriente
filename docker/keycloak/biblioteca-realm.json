@@ -1,0 +1,45 @@
+{
+  "realm": "biblioteca",
+  "enabled": true,
+  "accessTokenLifespan": 1800,
+  "roles": {
+    "realm": [
+      { "name": "lector", "description": "Puede consultar escritores y libros" },
+      { "name": "admin", "description": "Puede consultar y crear escritores y libros" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "oriente-postman",
+      "name": "Postman (pruebas locales de oriente)",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "lector",
+      "enabled": true,
+      "email": "lector@biblioteca.local",
+      "emailVerified": true,
+      "firstName": "Usuario",
+      "lastName": "Lector",
+      "credentials": [ { "type": "password", "value": "lector123", "temporary": false } ],
+      "realmRoles": [ "lector" ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@biblioteca.local",
+      "emailVerified": true,
+      "firstName": "Usuario",
+      "lastName": "Admin",
+      "credentials": [ { "type": "password", "value": "admin123", "temporary": false } ],
+      "realmRoles": [ "admin" ]
+    }
+  ]
+}

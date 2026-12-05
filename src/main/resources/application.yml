@@ -28,6 +28,15 @@ spring:
     template:
       mandatory: true
 
+  # Seguridad: los endpoints exigen un JWT emitido por Keycloak (realm "biblioteca").
+  # Spring obtiene las claves públicas del issuer la primera vez que valida un token
+  # (la aplicación arranca aunque Keycloak no esté disponible).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/biblioteca}
+
 # Publicación de libros creados (la consume el servicio que genera la carátula).
 rabbitmq:
   libro:

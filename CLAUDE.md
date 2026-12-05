@@ -12,6 +12,7 @@ Este archivo es la fuente de verdad del proyecto y prevalece sobre los agentes (
 - Spring Data MongoDB Reactive (base de datos `oriente_db`)
 - RabbitMQ con `spring-boot-starter-rabbitmq` (`RabbitTemplate`). En Boot 4, `spring-boot-starter-amqp` es el cliente genérico AMQP 1.0 y no trae `RabbitTemplate`.
 - WebClient para el servicio externo de carátulas
+- Spring Security WebFlux como OAuth2 Resource Server (`spring-boot-starter-security-oauth2-resource-server`) con JWT de Keycloak. El starter `spring-boot-starter-oauth2-resource-server` está deprecado en Boot 4.
 - Lombok
 - MapStruct 1.6.3
 - Gradle (wrapper incluido)
@@ -40,6 +41,10 @@ src/main/java/com/biblioteca/oriente
     │   ├── exception
     │   │   ├── GlobalExceptionHandler.java         @RestControllerAdvice (compartido)
     │   │   └── ErrorResponse.java                  record de error
+    │   ├── security
+    │   │   ├── SecurityConfig.java                 SecurityWebFilterChain: reglas por ruta y rol
+    │   │   ├── KeycloakRolesConverter.java         realm_access.roles → ROLE_<rol>
+    │   │   └── SecurityErrorHandler.java           401/403 con ErrorResponse
     │   └── <contexto>
     │       ├── <Entidad>Controller.java            @RestController
     │       ├── <Entidad>DTO.java
@@ -61,6 +66,7 @@ src/main/java/com/biblioteca/oriente
                 └── <Entidad>PublisherAdapter.java  implementa <Entidad>PublisherGateway
 
 src/main/resources/application.yml                  configuración (puerto 8080, Mongo)
+docker/keycloak/biblioteca-realm.json               realm local de Keycloak (roles, cliente y usuarios de prueba)
 ```
 
 Reglas de estructura:
@@ -107,6 +113,14 @@ Prohibido:
 - Reglas de negocio en el caso de uso (p. ej. inexistente → `RecursoNoEncontradoException`); controllers y adapters sin lógica de negocio.
 - Campos obligatorios: se validan al inicio del caso de uso (`null`, vacío o solo espacios = faltante), antes de llamar al gateway, y se reportan todos juntos con `CampoObligatorioException(recurso, campos)` → 400. No usar Bean Validation (`@NotBlank`/`@Valid`) sin aprobación: el proyecto no tiene `spring-boot-starter-validation`.
 - MapStruct: `@Mapper` sin `componentModel`, métodos `toEntity`/`toDomain` (repositorio) y `toEntity`/`toDTO` (REST), registrados en `TransformerConfig`.
+- Seguridad (`SecurityConfig`): todos los endpoints exigen `Authorization: Bearer <JWT>` emitido por Keycloak (`spring.security.oauth2.resourceserver.jwt.issuer-uri`, variable `KEYCLOAK_ISSUER_URI`).
+  - `GET /escritor/*` y `GET /libro/*`: rol `lector` o `admin`.
+  - `POST /escritor` y `POST /libro`: rol `admin`.
+  - Cualquier otra ruta o método: denegado (`denyAll`). Por eso un método no declarado responde 401 sin token y 403 con token, en lugar de 405.
+  - Los roles salen de `realm_access.roles` del token (`KeycloakRolesConverter`).
+  - API sin estado: sin sesión, sin CSRF, sin formulario ni Basic.
+  - Un endpoint nuevo debe agregarse explícitamente en `SecurityConfig`, con su rol.
+- Errores de seguridad: los responde `SecurityErrorHandler` con el mismo `ErrorResponse`, porque ocurren antes del controller. 401 si falta el token o es inválido (con header `WWW-Authenticate: Bearer`); 403 si el token no tiene el rol. Se registran con `log.warn`.
 - Errores HTTP solo en `GlobalExceptionHandler` con `ErrorResponse(status, error, message, path, timestamp)`. Mapeo vigente: `CampoObligatorioException` → 400, `RecursoNoEncontradoException` → 404, `RecursoDuplicadoException` → 409, `RecursoRelacionadoNoEncontradoException` (la petición referencia un recurso inexistente, p. ej. el escritor de un libro) → 422, `ServerWebInputException` (body ausente, JSON inválido) → 400, otras `ResponseStatusException` (405, 415…) → su propio código, `Exception` → 500 con mensaje genérico. Los 4xx se registran con `log.warn` y el 500 con `log.error` y stack trace. Códigos nuevos requieren aprobación.
 - Rutas REST sin verbos en la URL: `POST /<contexto>` (201 con `@ResponseStatus(HttpStatus.CREATED)`, devolviendo `Mono<DTO>` sin `ResponseEntity` ni `Location`), `GET /<contexto>/{clave}`. No usar segmentos como `/crear` junto a `/{variable}`: generan rutas ambiguas.
 - Prohibido en código productivo: `block()`, `subscribe()`, `Thread.sleep()`, `Future.get()`, `CompletableFuture.join()`, `System.out` / `System.err` (usar SLF4J `@Slf4j` en infraestructura).
@@ -149,6 +163,13 @@ JAVA_HOME="/c/Program Files/Java/jdk-17" ./gradlew bootRun
 
 - Tras mover o renombrar clases: `clean compileJava` (descarta código MapStruct obsoleto).
 - RabbitMQ local: contenedor `rabbitmq:3-management` en Rancher Desktop (`5672`; consola web en http://localhost:15672, `guest`/`guest`). La aplicación arranca aunque RabbitMQ no esté disponible; el exchange, la cola y el binding se declaran en la primera conexión. Variables: `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_VHOST`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`.
+- Keycloak local: contenedor `keycloak` (`quay.io/keycloak/keycloak:26.0.7`, `start-dev --import-realm`, `--restart unless-stopped`) en `http://localhost:8180`. La consola de administración usa `admin`/`admin`. El realm `biblioteca` se importa desde `docker/keycloak/biblioteca-realm.json` y contiene:
+  - el cliente público `oriente-postman` (password grant);
+  - los usuarios `lector`/`lector123` (rol `lector`) y `admin`/`admin123` (rol `admin`).
+
+  Credenciales solo para uso local. Para obtener un token:
+  `curl -X POST http://localhost:8180/realms/biblioteca/protocol/openid-connect/token -d grant_type=password -d client_id=oriente-postman -d username=admin -d password=admin123`.
+  La aplicación arranca aunque Keycloak no esté disponible, pero rechaza con 401 los tokens que no puede validar.
 - `bootRun` y `OrienteApplicationTests` requieren Mongo en `localhost:27017`. Una petición exitosa escribe datos reales: avisar al usuario, informar los ids creados y detener la aplicación al terminar.
 
 ## Deuda conocida
